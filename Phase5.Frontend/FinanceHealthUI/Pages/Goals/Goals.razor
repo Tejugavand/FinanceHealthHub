@@ -1,0 +1,110 @@
+@page "/goals"
+@attribute [Authorize]
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">🎯 Goals</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Add Goal</MudText>
+            <MudTextField @bind-Value="_title" Label="Title" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudTextField @bind-Value="_description" Label="Description" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudSelect @bind-Value="_type" Label="Type" Variant="Variant.Outlined" Class="mb-2" FullWidth>
+                <MudSelectItem Value="0">Finance</MudSelectItem>
+                <MudSelectItem Value="1">Health</MudSelectItem>
+                <MudSelectItem Value="2">Other</MudSelectItem>
+            </MudSelect>
+            <MudNumericField @bind-Value="_targetValue" Label="Target Value" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudDatePicker @bind-Date="_deadline" Label="Deadline" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateGoal" FullWidth>Add Goal</MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">My Goals</MudText>
+            @if (_loading) { <MudProgressLinear Indeterminate /> }
+            else
+            {
+                @foreach (var g in _goals)
+                {
+                    <MudPaper Class="pa-3 mb-3" Outlined>
+                        <MudGrid AlignItems="Center">
+                            <MudItem xs="12" sm="5">
+                                <MudText><b>@g.Title</b></MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@g.Type • Due @g.Deadline.ToString("dd MMM yyyy")</MudText>
+                            </MudItem>
+                            <MudItem xs="12" sm="4">
+                                <MudProgressLinear Value="@g.ProgressPercent" Color="@(g.IsCompleted ? Color.Success : Color.Primary)" />
+                                <MudText Typo="Typo.caption">@g.CurrentValue / @g.TargetValue (@g.ProgressPercent.ToString("F0")%)</MudText>
+                            </MudItem>
+                            <MudItem xs="6" sm="2">
+                                @if (g.IsCompleted)
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small">✅ Done</MudChip>
+                                }
+                                else
+                                {
+                                    <MudNumericField @bind-Value="_updateValues[g.Id]" Label="Update" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => UpdateProgress(g.Id)">Save</MudButton>
+                                }
+                            </MudItem>
+                            <MudItem xs="6" sm="1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteGoal(g.Id)" />
+                            </MudItem>
+                        </MudGrid>
+                    </MudPaper>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<GoalModel> _goals = new();
+    private Dictionary<Guid, decimal> _updateValues = new();
+    private string _title = "", _description = "";
+    private int _type;
+    private decimal _targetValue;
+    private DateTime? _deadline = DateTime.Today.AddMonths(3);
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadGoals();
+
+    private async Task LoadGoals()
+    {
+        _loading = true;
+        _goals = await Api.GetGoalsAsync() ?? new();
+        _updateValues = _goals.ToDictionary(g => g.Id, g => g.CurrentValue);
+        _loading = false;
+    }
+
+    private async Task CreateGoal()
+    {
+        if (string.IsNullOrWhiteSpace(_title)) return;
+        var userId = AuthProvider.GetUserId();
+        if (userId == Guid.Empty) { Snackbar.Add("Not logged in.", Severity.Error); return; }
+        await Api.CreateGoalAsync(userId, _title, _description, _type, _targetValue, _deadline ?? DateTime.Today.AddMonths(3));
+        _title = ""; _description = ""; _targetValue = 0;
+        await LoadGoals();
+        Snackbar.Add("Goal added!", Severity.Success);
+    }
+
+    private async Task UpdateProgress(Guid id)
+    {
+        if (!_updateValues.TryGetValue(id, out var val)) return;
+        await Api.UpdateGoalProgressAsync(id, val);
+        await LoadGoals();
+        Snackbar.Add("Progress updated!", Severity.Success);
+    }
+
+    private async Task DeleteGoal(Guid id)
+    {
+        await Api.DeleteGoalAsync(id);
+        await LoadGoals();
+        Snackbar.Add("Goal deleted.", Severity.Info);
+    }
+}

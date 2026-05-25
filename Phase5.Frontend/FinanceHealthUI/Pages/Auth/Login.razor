@@ -1,0 +1,71 @@
+@page "/login"
+@layout FinanceHealthUI.Layout.AuthLayout
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+@inject NavigationManager Nav
+
+<MudPaper Class="pa-8 mx-auto mt-16" MaxWidth="400px" Elevation="4">
+    <MudText Typo="Typo.h5" Align="Align.Center" Color="Color.Primary" Class="mb-4">💰 Finance &amp; Health Hub</MudText>
+    <MudText Typo="Typo.h6" Align="Align.Center" Class="mb-6">Sign In</MudText>
+
+    <MudTextField @bind-Value="_email" Label="Email" InputType="InputType.Email" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+    <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" Class="mb-4" FullWidth />
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    }
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth OnClick="DoLogin" Disabled="_loading">
+        @if (_loading) { <MudProgressCircular Size="Size.Small" Indeterminate /> } else { <span>Login</span> }
+    </MudButton>
+
+    <MudText Align="Align.Center" Class="mt-4">
+        Don't have an account? <MudLink Href="/register">Register</MudLink>
+    </MudText>
+</MudPaper>
+
+@code {
+    private string _email = "", _password = "", _error = "";
+    private bool _loading;
+
+    private async Task DoLogin()
+    {
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))
+        {
+            _error = "Please enter your email and password.";
+            return;
+        }
+
+        _loading = true;
+        _error = "";
+        StateHasChanged();
+
+        try
+        {
+            var (ok, msg, data) = await Api.LoginAsync(_email, _password);
+            if (ok && data != null)
+            {
+                AuthProvider.SetAuth(data);
+                Nav.NavigateTo("/", forceLoad: false);
+            }
+            else
+            {
+                _error = msg;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _error = $"Cannot reach server. Is the backend running on port 5142? ({ex.Message})";
+        }
+        catch (Exception ex)
+        {
+            _error = $"Unexpected error: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+}

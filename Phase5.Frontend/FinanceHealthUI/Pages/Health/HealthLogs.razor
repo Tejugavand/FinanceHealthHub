@@ -1,0 +1,89 @@
+@page "/health"
+@attribute [Authorize]
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">🏃 Health Logs</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Log Today's Health</MudText>
+            <MudDatePicker @bind-Date="_date" Label="Date" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudNumericField @bind-Value="_caloriesBurned" Label="Calories Burned" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudNumericField @bind-Value="_caloriesConsumed" Label="Calories Consumed" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudNumericField @bind-Value="_water" Label="Water (Liters)" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudNumericField @bind-Value="_sleep" Label="Sleep (Hours)" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudTextField @bind-Value="_exerciseType" Label="Exercise Type" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudNumericField @bind-Value="_exerciseMins" Label="Exercise (Minutes)" Variant="Variant.Outlined" Class="mb-2" FullWidth />
+            <MudTextField @bind-Value="_notes" Label="Notes" Variant="Variant.Outlined" Class="mb-3" FullWidth Lines="2" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddLog" FullWidth>Save Log</MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Health History</MudText>
+            @if (_loading) { <MudProgressLinear Indeterminate /> }
+            else
+            {
+                <MudTable Items="_logs" Dense Hover>
+                    <HeaderContent>
+                        <MudTh>Date</MudTh>
+                        <MudTh>🔥 Burned</MudTh>
+                        <MudTh>🍽 Consumed</MudTh>
+                        <MudTh>💧 Water</MudTh>
+                        <MudTh>😴 Sleep</MudTh>
+                        <MudTh>🏋 Exercise</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Date.ToString("dd MMM")</MudTd>
+                        <MudTd>@context.CaloriesBurned kcal</MudTd>
+                        <MudTd>@context.CaloriesConsumed kcal</MudTd>
+                        <MudTd>@context.WaterIntakeLiters L</MudTd>
+                        <MudTd>@context.SleepHours h</MudTd>
+                        <MudTd>@context.ExerciseType (@context.ExerciseDurationMinutes min)</MudTd>
+                        <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteLog(context.Id)" /></MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<HealthLogModel> _logs = new();
+    private DateTime? _date = DateTime.Today;
+    private int _caloriesBurned, _caloriesConsumed, _exerciseMins;
+    private double _water, _sleep;
+    private string _exerciseType = "", _notes = "";
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadLogs();
+
+    private async Task LoadLogs()
+    {
+        _loading = true;
+        _logs = await Api.GetHealthLogsAsync() ?? new();
+        _loading = false;
+    }
+
+    private async Task AddLog()
+    {
+        var userId = AuthProvider.GetUserId();
+        if (userId == Guid.Empty) { Snackbar.Add("Not logged in.", Severity.Error); return; }
+        await Api.CreateHealthLogAsync(userId, _date ?? DateTime.Today, _caloriesBurned,
+            _caloriesConsumed, _water, _sleep, _exerciseType, _exerciseMins, _notes);
+        await LoadLogs();
+        Snackbar.Add("Health log saved!", Severity.Success);
+    }
+
+    private async Task DeleteLog(Guid id)
+    {
+        await Api.DeleteHealthLogAsync(id);
+        await LoadLogs();
+        Snackbar.Add("Log deleted.", Severity.Info);
+    }
+}

@@ -1,0 +1,112 @@
+@page "/ai"
+@attribute [Authorize]
+@inject ApiService Api
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">🤖 AI Advisor</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Quick Insights</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth Class="mb-2" OnClick="GetFinanceAdvice" Disabled="_loading">
+                💰 Finance Advice
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" FullWidth Class="mb-2" OnClick="GetHealthAdvice" Disabled="_loading">
+                🏃 Health Advice
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" FullWidth Class="mb-2" OnClick="GetGoalAdvice" Disabled="_loading">
+                🎯 Goal Coaching
+            </MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudPaper Class="pa-4" Elevation="2" Style="min-height:400px;">
+            <MudText Typo="Typo.h6" Class="mb-3">Chat with AI</MudText>
+
+            <div style="height:300px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:12px;margin-bottom:12px;">
+                @foreach (var msg in _messages)
+                {
+                    <div class="@(msg.IsUser ? "d-flex justify-end mb-2" : "d-flex justify-start mb-2")">
+                        <MudPaper Class="pa-2 px-3" Elevation="1"
+                            Style="@(msg.IsUser ? "background:#1976d2;color:white;max-width:80%" : "background:#f5f5f5;max-width:80%")">
+                            <MudText Typo="Typo.body2" Style="white-space:pre-wrap">@msg.Text</MudText>
+                        </MudPaper>
+                    </div>
+                }
+                @if (_loading)
+                {
+                    <div class="d-flex justify-start mb-2">
+                        <MudPaper Class="pa-2 px-3" Elevation="1" Style="background:#f5f5f5">
+                            <MudProgressCircular Size="Size.Small" Indeterminate />
+                        </MudPaper>
+                    </div>
+                }
+            </div>
+
+            <MudGrid>
+                <MudItem xs="10">
+                    <MudTextField @bind-Value="_question" Label="Ask anything..." Variant="Variant.Outlined" FullWidth
+                        @onkeydown="OnKeyDown" />
+                </MudItem>
+                <MudItem xs="2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AskAi" Disabled="_loading" FullWidth Style="height:56px">
+                        <MudIcon Icon="@Icons.Material.Filled.Send" />
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<ChatMessage> _messages = new();
+    private string _question = "";
+    private bool _loading;
+
+    private async Task GetFinanceAdvice()
+    {
+        _loading = true;
+        _messages.Add(new("Get me finance advice", true));
+        var advice = await Api.GetFinanceAdviceAsync();
+        _messages.Add(new(advice, false));
+        _loading = false;
+    }
+
+    private async Task GetHealthAdvice()
+    {
+        _loading = true;
+        _messages.Add(new("Get me health advice", true));
+        var advice = await Api.GetHealthAdviceAsync();
+        _messages.Add(new(advice, false));
+        _loading = false;
+    }
+
+    private async Task GetGoalAdvice()
+    {
+        _loading = true;
+        _messages.Add(new("Coach me on my goals", true));
+        var advice = await Api.GetGoalAdviceAsync();
+        _messages.Add(new(advice, false));
+        _loading = false;
+    }
+
+    private async Task AskAi()
+    {
+        if (string.IsNullOrWhiteSpace(_question)) return;
+        _loading = true;
+        _messages.Add(new(_question, true));
+        var q = _question; _question = "";
+        var answer = await Api.AskAiAsync(q);
+        _messages.Add(new(answer, false));
+        _loading = false;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AskAi();
+    }
+
+    private record ChatMessage(string Text, bool IsUser);
+}

@@ -1,0 +1,88 @@
+@page "/"
+@attribute [Authorize]
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+
+<MudText Typo="Typo.h4" Class="mb-6">📊 Dashboard</MudText>
+
+<MudGrid>
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Total Balance</MudText>
+            <MudText Typo="Typo.h5" Color="Color.Primary">₹@_totalBalance.ToString("N2")</MudText>
+            <MudIcon Icon="@Icons.Material.Filled.AccountBalance" Color="Color.Primary" />
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Accounts</MudText>
+            <MudText Typo="Typo.h5" Color="Color.Primary">@_accounts.Count</MudText>
+            <MudIcon Icon="@Icons.Material.Filled.CreditCard" Color="Color.Primary" />
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Active Goals</MudText>
+            <MudText Typo="Typo.h5" Color="Color.Success">@_goals.Count(g => !g.IsCompleted)</MudText>
+            <MudIcon Icon="@Icons.Material.Filled.Flag" Color="Color.Success" />
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Health Logs</MudText>
+            <MudText Typo="Typo.h5" Color="Color.Secondary">@_healthLogs.Count</MudText>
+            <MudIcon Icon="@Icons.Material.Filled.FitnessCenter" Color="Color.Secondary" />
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mt-6">
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">💳 Accounts</MudText>
+            @if (_loading) { <MudProgressLinear Indeterminate /> }
+            else
+            {
+                <MudTable Items="_accounts" Dense Hover>
+                    <HeaderContent>
+                        <MudTh>Account No</MudTh>
+                        <MudTh>Owner</MudTh>
+                        <MudTh>Balance</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.AccountNumber</MudTd>
+                        <MudTd>@context.OwnerName</MudTd>
+                        <MudTd><MudChip T="string" Color="Color.Primary" Size="Size.Small">₹@context.Balance.ToString("N2")</MudChip></MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">🎯 Goals Progress</MudText>
+            @foreach (var goal in _goals.Take(4))
+            {
+                <MudText Typo="Typo.body2" Class="mb-1">@goal.Title</MudText>
+                <MudProgressLinear Value="@goal.ProgressPercent" Color="@(goal.IsCompleted ? Color.Success : Color.Primary)" Class="mb-3" />
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<AccountModel> _accounts = new();
+    private List<GoalModel> _goals = new();
+    private List<HealthLogModel> _healthLogs = new();
+    private decimal _totalBalance;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accounts = await Api.GetAccountsAsync() ?? new();
+        _goals = await Api.GetGoalsAsync() ?? new();
+        _healthLogs = await Api.GetHealthLogsAsync() ?? new();
+        _totalBalance = _accounts.Sum(a => a.Balance);
+        _loading = false;
+    }
+}

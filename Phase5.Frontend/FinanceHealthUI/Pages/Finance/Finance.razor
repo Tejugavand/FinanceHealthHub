@@ -1,0 +1,138 @@
+@page "/finance"
+@attribute [Authorize]
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">💳 Finance</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="5">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Create Account</MudText>
+            <MudTextField @bind-Value="_ownerName" Label="Owner Name" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAccount" FullWidth>Create</MudButton>
+        </MudPaper>
+
+        <MudPaper Class="pa-4 mt-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Deposit / Withdraw</MudText>
+            <MudSelect @bind-Value="_selectedAccountId" Label="Account" Variant="Variant.Outlined" Class="mb-3" FullWidth>
+                @foreach (var acc in _accounts)
+                {
+                    <MudSelectItem Value="acc.Id">@acc.AccountNumber — ₹@acc.Balance.ToString("N2")</MudSelectItem>
+                }
+            </MudSelect>
+            <MudNumericField @bind-Value="_amount" Label="Amount (₹)" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudTextField @bind-Value="_description" Label="Description" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudGrid>
+                <MudItem xs="6"><MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="Deposit" FullWidth>Deposit</MudButton></MudItem>
+                <MudItem xs="6"><MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="Withdraw" FullWidth>Withdraw</MudButton></MudItem>
+            </MudGrid>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="7">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Accounts</MudText>
+            @if (_loading) { <MudProgressLinear Indeterminate /> }
+            else
+            {
+                <MudTable Items="_accounts" Dense Hover>
+                    <HeaderContent>
+                        <MudTh>Account No</MudTh>
+                        <MudTh>Owner</MudTh>
+                        <MudTh>Balance</MudTh>
+                        <MudTh>Actions</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.AccountNumber</MudTd>
+                        <MudTd>@context.OwnerName</MudTd>
+                        <MudTd><b>₹@context.Balance.ToString("N2")</b></MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" OnClick="() => LoadHistory(context.Id)" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAccount(context.Id)" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+
+        @if (_transactions.Any())
+        {
+            <MudPaper Class="pa-4 mt-4" Elevation="2">
+                <MudText Typo="Typo.h6" Class="mb-3">Transaction History</MudText>
+                <MudTable Items="_transactions" Dense Hover>
+                    <HeaderContent>
+                        <MudTh>Type</MudTh>
+                        <MudTh>Amount</MudTh>
+                        <MudTh>Description</MudTh>
+                        <MudTh>Date</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><MudChip T="string" Color="@(context.Type == "Deposit" ? Color.Success : Color.Error)" Size="Size.Small">@context.Type</MudChip></MudTd>
+                        <MudTd>₹@context.Amount.ToString("N2")</MudTd>
+                        <MudTd>@context.Description</MudTd>
+                        <MudTd>@context.CreatedAt.ToString("dd MMM yyyy")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<AccountModel> _accounts = new();
+    private List<TransactionModel> _transactions = new();
+    private string _ownerName = "", _description = "";
+    private Guid _selectedAccountId;
+    private decimal _amount;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadAccounts();
+
+    private async Task LoadAccounts()
+    {
+        _loading = true;
+        _accounts = await Api.GetAccountsAsync() ?? new();
+        _loading = false;
+    }
+
+    private async Task CreateAccount()
+    {
+        if (string.IsNullOrWhiteSpace(_ownerName)) return;
+        var userId = AuthProvider.GetUserId();
+        if (userId == Guid.Empty) { Snackbar.Add("Not logged in.", Severity.Error); return; }
+        await Api.CreateAccountAsync(_ownerName, userId);
+        _ownerName = "";
+        await LoadAccounts();
+        Snackbar.Add("Account created!", Severity.Success);
+    }
+
+    private async Task Deposit()
+    {
+        if (_selectedAccountId == Guid.Empty || _amount <= 0) return;
+        var ok = await Api.DepositAsync(_selectedAccountId, _amount, _description);
+        if (ok) { Snackbar.Add($"Deposited ₹{_amount:N2}", Severity.Success); await LoadAccounts(); }
+        else Snackbar.Add("Deposit failed.", Severity.Error);
+    }
+
+    private async Task Withdraw()
+    {
+        if (_selectedAccountId == Guid.Empty || _amount <= 0) return;
+        var ok = await Api.WithdrawAsync(_selectedAccountId, _amount, _description);
+        if (ok) { Snackbar.Add($"Withdrew ₹{_amount:N2}", Severity.Success); await LoadAccounts(); }
+        else Snackbar.Add("Withdrawal failed.", Severity.Error);
+    }
+
+    private async Task LoadHistory(Guid accountId)
+    {
+        _transactions = await Api.GetTransactionHistoryAsync(accountId) ?? new();
+    }
+
+    private async Task DeleteAccount(Guid id)
+    {
+        await Api.DeleteAccountAsync(id);
+        await LoadAccounts();
+        Snackbar.Add("Account deleted.", Severity.Info);
+    }
+}

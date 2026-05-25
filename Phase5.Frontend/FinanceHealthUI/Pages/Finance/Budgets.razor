@@ -1,0 +1,90 @@
+@page "/budgets"
+@attribute [Authorize]
+@inject ApiService Api
+@inject AppAuthStateProvider AuthProvider
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" Class="mb-4">📊 Budgets</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">Add Budget</MudText>
+            <MudTextField @bind-Value="_category" Label="Category" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudNumericField @bind-Value="_limitAmount" Label="Limit Amount (₹)" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudDatePicker @bind-Date="_month" Label="Month" Variant="Variant.Outlined" Class="mb-3" FullWidth />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateBudget" FullWidth>Add Budget</MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudPaper Class="pa-4" Elevation="2">
+            <MudText Typo="Typo.h6" Class="mb-3">My Budgets</MudText>
+            @if (_loading) { <MudProgressLinear Indeterminate /> }
+            else
+            {
+                @foreach (var b in _budgets)
+                {
+                    <MudPaper Class="pa-3 mb-3" Outlined>
+                        <MudGrid AlignItems="Center">
+                            <MudItem xs="4"><MudText><b>@b.Category</b></MudText></MudItem>
+                            <MudItem xs="5">
+                                <MudProgressLinear Value="@(b.LimitAmount > 0 ? (double)(b.SpentAmount / b.LimitAmount * 100) : 0)"
+                                    Color="@(b.IsExceeded ? Color.Error : Color.Primary)" />
+                                <MudText Typo="Typo.caption">₹@b.SpentAmount.ToString("N0") / ₹@b.LimitAmount.ToString("N0")</MudText>
+                            </MudItem>
+                            <MudItem xs="2">
+                                @if (b.IsExceeded)
+                                {
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small">Over!</MudChip>
+                                }
+                                else
+                                {
+                                    <MudChip T="string" Color="Color.Success" Size="Size.Small">₹@b.Remaining.ToString("N0") left</MudChip>
+                                }
+                            </MudItem>
+                            <MudItem xs="1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteBudget(b.Id)" />
+                            </MudItem>
+                        </MudGrid>
+                    </MudPaper>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<BudgetModel> _budgets = new();
+    private string _category = "";
+    private decimal _limitAmount;
+    private DateTime? _month = DateTime.Today;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadBudgets();
+
+    private async Task LoadBudgets()
+    {
+        _loading = true;
+        _budgets = await Api.GetBudgetsAsync() ?? new();
+        _loading = false;
+    }
+
+    private async Task CreateBudget()
+    {
+        if (string.IsNullOrWhiteSpace(_category)) return;
+        var userId = AuthProvider.GetUserId();
+        if (userId == Guid.Empty) { Snackbar.Add("Not logged in.", Severity.Error); return; }
+        await Api.CreateBudgetAsync(userId, _category, _limitAmount, _month ?? DateTime.Today);
+        _category = ""; _limitAmount = 0;
+        await LoadBudgets();
+        Snackbar.Add("Budget added!", Severity.Success);
+    }
+
+    private async Task DeleteBudget(Guid id)
+    {
+        await Api.DeleteBudgetAsync(id);
+        await LoadBudgets();
+        Snackbar.Add("Budget deleted.", Severity.Info);
+    }
+}

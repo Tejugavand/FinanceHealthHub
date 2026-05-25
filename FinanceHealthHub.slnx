@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Phase1.ConsoleApp/">
+    <Project Path="Phase1.ConsoleApp/FinanceApp/FinanceApp.csproj" />
+  </Folder>
+  <Folder Name="/Phase2.WebAPI/">
+    <Project Path="Phase2.WebAPI/FinanceHealthAPI/FinanceHealthAPI.csproj" />
+  </Folder>
+  <Folder Name="/Phase5.Frontend/">
+    <Project Path="Phase5.Frontend/FinanceHealthUI/FinanceHealthUI.csproj" />
+  </Folder>
+</Solution>
